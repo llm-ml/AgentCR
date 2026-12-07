@@ -7,8 +7,8 @@
 **Preprint · 2026**
 
 [![Status](https://img.shields.io/badge/Status-Preprint-6366F1?style=for-the-badge)](#overview)
-[![Agents](https://img.shields.io/badge/Agents-Memory%20%7C%20Rank%20%7C%20Reflection-0F766E?style=for-the-badge)](#method)
-[![Learning](https://img.shields.io/badge/Learning-Experience%20Driven-7C3AED?style=for-the-badge)](#method)
+[![Agents](https://img.shields.io/badge/Agents-Memory%20%7C%20Rank%20%7C%20Reflection-0F766E?style=for-the-badge)](#overview)
+[![Learning](https://img.shields.io/badge/Learning-Experience%20Driven-7C3AED?style=for-the-badge)](#overview)
 [![Training](https://img.shields.io/badge/Training-Prior--Preserving%20SFT-D97706?style=for-the-badge)](#training)
 [![Demo](https://img.shields.io/badge/Data-CD%20Demo-2563EB?style=for-the-badge)](https://drive.google.com/file/d/1gM1_q5YaQtN4RNfy4_rEspn7mm7vnE0n/view?usp=sharing)
 
@@ -20,7 +20,6 @@
 
 <p>
   <a href="#overview">📌 Overview</a> &nbsp;·&nbsp;
-  <a href="#method">🧭 Method</a> &nbsp;·&nbsp;
   <a href="#datasets">📦 Data</a> &nbsp;·&nbsp;
   <a href="#setup">⚙️ Setup</a> &nbsp;·&nbsp;
   <a href="#running">🚀 Run</a> &nbsp;·&nbsp;
@@ -48,14 +47,6 @@ Recommendation agents can accumulate personalized knowledge through memory and r
 | User-specific · Non-parametric | Cross-user · Parametric |
 | Evolving preference cognition | Learning decision competence |
 
-```math
-\mathcal{A}_{\theta,\mathcal{M}}
-\xrightarrow{\;\mathcal{E}\;}
-\mathcal{A}_{\theta^{*},\mathcal{M}^{*}}
-```
-
-Here, $\mathcal{E}$ denotes accumulated recommendation experiences, $\mathcal{M}$ represents personalized memory, and $\theta$ parameterizes the ranking policy. Reflective retention evolves memory; parametric internalization improves the shared decision policy.
-
 This repository provides the implementation of **AgentCR: Self-Improving Agentic Recommendation by Evolving Decision Competence**, with public-data preparation, collaborative rollout, rank-agent training, and evaluation workflows.
 
 <a id="abstract"></a>
@@ -76,53 +67,6 @@ This repository provides the implementation of **AgentCR: Self-Improving Agentic
 - **Prior-preserving supervision.** The observed positive item is prioritized while the relative ordering of other candidates is retained under incomplete behavioral feedback.
 - **Focused competence acquisition.** LoRA fine-tuning updates the Rank Agent while keeping the other agents and the collaborative source fixed during ranker optimization.
 - **A shared decision interface.** Training and inference reuse the same prompt builders and require a full candidate permutation as JSON.
-
-<a id="method"></a>
-## 🧭 From Recommendation Experience to Decision Competence
-
-```mermaid
-flowchart LR
-    H[Behavioral history + item metadata] --> M[Memory Agent]
-    H --> S[Collaborative source: SASRec]
-    S --> C[Candidate slate + source order]
-    M --> R[Rank Agent]
-    C --> R
-    R --> O[Recommendation ranking]
-    R --> E[Training experience]
-    Y[Observed training outcome] --> E
-    E --> F[Reflection Agent]
-    F --> U[Structured Memory Updater]
-    U --> M
-    E --> T[Prior-preserving listwise supervision]
-    T --> L[LoRA experience internalization]
-    L -->|Updated ranking policy| R
-```
-
-The feedback loop uses **training experiences**. Held-out test outcomes are used for evaluation, without updating memory or training the ranker on test labels.
-
-### Three core agent roles · two forms of learning
-
-| Component | Implementation | Role |
-|---|---|---|
-| Collaborative source | SASRec through RecBole | Retrieve candidates and provide collaborative ordering |
-| Memory Agent | Structured LLM memory | Represent historical preferences and current intent |
-| Rank Agent | Qwen3-8B; optionally adapted with LoRA | Generate a full listwise ranking conditioned on the available context |
-| Reflection Agent | Outcome-conditioned LLM reflection | Extract reusable guidance from training decisions and behavioral feedback |
-| Memory Updater | Deterministic structured operations | Consolidate reflection into persistent user and collaborative memory |
-| Supporting evidence stage | Evidence Agent in the MAS rollout | Supply candidate-level preference evidence to the MAS ranker |
-
-The release uses **generative listwise ranking**: the output is a JSON permutation of candidate IDs. Source order supplies context; the implementation does not fuse SASRec scores with LLM scores.
-
-### Two supported recommendation settings
-
-| Setting | Candidate construction | Ranker context and supervision | Evaluation population |
-|---|---|---|---|
-| **`real_retrieved`** · recommendation refinement | Real SASRec top-10 recall | User memory, source order, item cards, and candidate relations; preserve-correct SFT | Test users whose positive item is naturally in the recalled list and whose test context is available |
-| **`cf_hard`** · preference discrimination | One positive item + nine SASRec hard negatives | Memory and evidence from the closed-loop MAS rollout; positive-first SFT retaining the rollout order of other candidates | Prepared cf_hard test samples |
-
-The source-conditioned `real_retrieved` ranker does not consume an Evidence Agent output. The `cf_hard` path preserves the richer MAS context. These settings use different candidate populations and should be interpreted separately.
-
----
 
 <a id="datasets"></a>
 ## 📦 Datasets & Demo Access
@@ -251,6 +195,15 @@ Runtime defaults live in [`envs/runtime.sh`](envs/runtime.sh). Override them thr
 <a id="running"></a>
 ## 🚀 Run AgentCR
 
+### Two supported recommendation settings
+
+| Setting | Candidate construction | Ranker context and supervision | Evaluation population |
+|---|---|---|---|
+| **`real_retrieved`** · recommendation refinement | Real SASRec top-10 recall | User memory, source order, item cards, and candidate relations; preserve-correct SFT | Test users whose positive item is naturally in the recalled list and whose test context is available |
+| **`cf_hard`** · preference discrimination | One positive item + nine SASRec hard negatives | Memory and evidence from the closed-loop MAS rollout; positive-first SFT retaining the rollout order of other candidates | Prepared cf_hard test samples |
+
+The source-conditioned `real_retrieved` ranker does not consume an Evidence Agent output. The `cf_hard` path preserves the richer MAS context. These settings use different candidate populations and should be interpreted separately.
+
 ### One command · complete public-data pipeline
 
 After preparing the three input tables and exporting the settings above:
@@ -314,13 +267,7 @@ Use `--help` on a Shell entry point for usage. Python entry points use `python -
 
 ### Prior-preserving listwise supervision
 
-For `real_retrieved`, let $\pi_s$ be the source ordering and $y$ the observed positive item. The training target is:
-
-```math
-\pi^{*} = [y] \;\Vert\; (\pi_s \setminus \{y\}),
-```
-
-where removal preserves the relative order of the remaining items. If the source already places the positive first, its complete ordering is preserved. Otherwise, the positive is promoted and all other candidates keep their source order. Training uses natural recall-hit windows and emits the ranking target as JSON.
+For `real_retrieved`, the observed positive item is placed first while all other candidates retain their source order. If the source already places the positive first, its complete ordering is preserved. Training uses natural recall-hit windows and emits the ranking target as JSON.
 
 The `cf_hard` builder also places the positive first, retaining the rollout Rank Agent's ordering of the other candidates. Its prompt includes the saved memory and evidence context.
 
