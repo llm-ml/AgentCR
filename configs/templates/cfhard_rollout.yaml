@@ -1,0 +1,79 @@
+name: "{{DS}}_cfhard_rollout"
+
+# Line A (cf_hard): full closed-loop MAS rollout (Memory -> Evidence -> Rank(prompt)
+# -> Reflection -> MemoryUpdater) on 1 positive + 9 SASRec hard negatives, Qwen3-8B.
+# Produces train/valid/test traces; train traces -> rank-agent SFT data, test traces
+# -> trained-rank eval inputs. Rendered into outputs/<ds>/configs by python -m reflective_mas_rec.scripts.prepare_config <ds> --make-configs; do not edit by hand.
+
+dataset:
+  root_dir: "{{DATA_DIR}}"
+  output_dir: "{{CF_DIR}}"
+  user_file: "users.parquet"
+  item_file: "items.parquet"
+  interaction_file: "interactions.parquet"
+
+split:
+  method: "leave_one_out"
+  min_history_len: 5
+  max_history_len: 20
+  min_seq_len: 10
+
+negative_sampling:
+  num_negatives: 9
+  mode: "cf_hard"
+  cf_hard_neg_file: "{{CF_NEG}}"
+  cf_hard_ratio: 1.0
+  seed: 42
+
+item:
+  max_content_chars: 160
+  use_item_memory_agent: false
+
+memory:
+  memory_mode: "summary_only"
+  short_term_window_size: 5
+  use_reflection_memory: true
+  max_reflection_rules: 5
+  use_full_history_for_memory: true
+
+agents:
+  use_memory_agent: true
+  use_item_memory_agent: false
+  use_evidence_agent: true
+  use_reflection_agent: true
+  rank_agent_mode: "prompt"
+  use_llm_output: true
+  use_profile_fields: true
+
+evaluation:
+  metrics: ["hr@1", "hr@5", "ndcg@5", "mrr"]
+  update_memory_after_valid: false
+
+llm:
+  provider: "{{PROVIDER}}"
+  default_model: "Qwen/Qwen3-8B"
+  model_path: "{{BASE_MODEL}}"
+  temperature: 0.0
+  max_tokens: 1024
+  max_retries: 2
+  tensor_parallel_size: 1
+  gpu_memory_utilization: 0.9
+  max_model_len: 12288
+  enable_prefix_caching: true
+  enable_thinking: false
+  enforce_eager: true
+  vllm_batch_size: 256
+  agents:
+    memory_agent: {model: "Qwen/Qwen3-8B", temperature: 0.0, max_tokens: 1024}
+    evidence_agent: {model: "Qwen/Qwen3-8B", temperature: 0.0, max_tokens: 3072}
+    rank_agent: {model: "Qwen/Qwen3-8B", temperature: 0.0, max_tokens: 1024}
+    reflection_agent: {model: "Qwen/Qwen3-8B", temperature: 0.0, max_tokens: 1280}
+
+runtime:
+  max_users: null
+  max_samples: null
+  cache_enabled: true
+  save_traces: true
+  seed: 42
+  log_level: "INFO"
+  pipeline_mode: "full_mas"

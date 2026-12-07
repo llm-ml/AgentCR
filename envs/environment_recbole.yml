@@ -1,0 +1,9 @@
+# conda env create -f envs/environment_recbole.yml
+name: agentcr-recbole
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - -r requirements_recbole.txt
